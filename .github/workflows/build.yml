@@ -38,6 +38,83 @@ jobs:
         working-directory: app
         run: flutter create . --project-name todo4today --org com.rtna.todo4today --platforms=android
 
+      - name: Configure Android compatibility
+        working-directory: app
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          p = Path("android/app/build.gradle.kts")
+          kotlin = p.exists()
+
+          if not kotlin:
+              p = Path("android/app/build.gradle")
+
+          if not p.exists():
+              raise SystemExit("Gradle app file not found")
+
+          s = p.read_text()
+
+          # Enable core library desugaring
+          if kotlin:
+              pattern = r'isCoreLibraryDesugaringEnabled\s*=\s*(true|false)'
+              if re.search(pattern, s):
+                  s = re.sub(pattern, 'isCoreLibraryDesugaringEnabled = true', s)
+              else:
+                  s, n = re.subn(
+                      r'(compileOptions\s*\{)',
+                      r'\1\n        isCoreLibraryDesugaringEnabled = true',
+                      s,
+                      count=1
+                  )
+                  if n != 1:
+                      raise SystemExit("compileOptions block not found")
+
+              dependency = 'coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")'
+              if 'desugar_jdk_libs' not in s:
+                  s, n = re.subn(
+                      r'(dependencies\s*\{)',
+                      r'\1\n    ' + dependency,
+                      s,
+                      count=1
+                  )
+                  if n != 1:
+                      raise SystemExit("dependencies block not found")
+
+              s = re.sub(r'minSdk\s*=\s*[^\\n]+', 'minSdk = 26', s, count=1)
+
+          else:
+              pattern = r'coreLibraryDesugaringEnabled\s+(true|false)'
+              if re.search(pattern, s):
+                  s = re.sub(pattern, 'coreLibraryDesugaringEnabled true', s)
+              else:
+                  s, n = re.subn(
+                      r'(compileOptions\s*\{)',
+                      r'\1\n        coreLibraryDesugaringEnabled true',
+                      s,
+                      count=1
+                  )
+                  if n != 1:
+                      raise SystemExit("compileOptions block not found")
+
+              dependency = "coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'"
+              if 'desugar_jdk_libs' not in s:
+                  s, n = re.subn(
+                      r'(dependencies\s*\{)',
+                      r'\1\n    ' + dependency,
+                      s,
+                      count=1
+                  )
+                  if n != 1:
+                      raise SystemExit("dependencies block not found")
+
+              s = re.sub(r'minSdkVersion\s+[^\\n]+', 'minSdkVersion 26', s, count=1)
+
+          p.write_text(s)
+          print("Android compatibility configured successfully")
+          PY
+
       - name: Set application name
         run: |
           python3 - <<'PY'
